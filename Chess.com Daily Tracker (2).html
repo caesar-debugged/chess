@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chess.com Daily Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tailwind Configuration -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        chess: {
+                            bg: '#0e1013',
+                            card: '#1a1d22',
+                            cardLight: '#242830',
+                            green: '#81b64c',
+                            greenDark: '#5d8a32',
+                            red: '#e05347',
+                            gold: '#f5b841',
+                            gray: '#8b949e'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for horizontal filter pills */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Subtle pulsing animation for loading state */
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .animate-pulse-soft {
+            animation: pulse-soft 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        /* Spin animation for sync icon */
+        .spin {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-chess-bg text-gray-100 font-sans min-h-screen flex flex-col items-center antialiased selection:bg-chess-green selection:text-white pb-10">
+
+    <!-- Main Mobile-First Container -->
+    <div class="w-full max-w-md px-4 pt-6 flex flex-col gap-5">
+
+        <!-- App Header -->
+        <header class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <!-- Inline Chess Knight SVG Logo -->
+                <div class="w-9 h-9 rounded-xl bg-chess-green/20 border border-chess-green/40 flex items-center justify-center text-chess-green shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5">
+                        <path d="M19 22H5v-2h14v2M17.16 8.26A8.96 8.96 0 0 0 19 3c-2 0-3.5 1-3.5 1L13 2l-1 2.5C9.5 4.5 7 6 7 9c0 2 .5 3 2 4l-2 5h10l-1.5-5.5c1-1 1.66-2.5 1.66-4.24Z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight leading-tight text-white">Chess.com Tracker</h1>
+                    <p class="text-[11px] text-chess-gray font-medium" id="todayDateLabel">Daily Widget • IST</p>
+                </div>
+            </div>
+            <span id="liveDot" class="hidden flex items-center gap-1.5 text-[11px] font-medium text-chess-green bg-chess-green/10 px-2.5 py-1 rounded-full border border-chess-green/20">
+                <span class="w-1.5 h-1.5 rounded-full bg-chess-green animate-pulse"></span> Live
+            </span>
+        </header>
+
+        <!-- Username Input & Sync Bar -->
+        <div class="bg-chess-card border border-white/5 rounded-2xl p-2 flex items-center gap-2 shadow-lg">
+            <div class="relative flex-1">
+                <input
+                    type="text"
+                    id="usernameInput"
+                    placeholder="Chess.com username..."
+                    autocomplete="off"
+                    autocapitalize="none"
+                    class="w-full bg-chess-cardLight/70 text-white placeholder-gray-500 text-sm font-medium rounded-xl pl-3.5 pr-3 py-2.5 border border-transparent focus:border-chess-green focus:outline-none transition-colors"
+                />
+            </div>
+            <button
+                id="syncBtn"
+                class="bg-chess-green hover:bg-chess-greenDark active:scale-95 text-white font-semibold text-sm px-4 py-2.5 rounded-xl flex items-center gap-2 transition-all shadow-md shrink-0 cursor-pointer"
+                title="Sync games now"
+            >
+                <svg id="syncIcon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor" class="w-4 h-4">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+                </svg>
+                <span>Sync</span>
+            </button>
+        </div>
+
+        <!-- Status / Error Message Banner (Replaces alert()) -->
+        <div id="messageBox" class="hidden rounded-2xl p-3.5 text-sm font-medium flex items-start gap-2.5 border transition-all">
+            <span id="messageIcon" class="mt-0.5 shrink-0"></span>
+            <span id="messageText" class="leading-snug"></span>
+        </div>
+
+        <!-- Time Control Filter Pills -->
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" id="filterPills">
+            <button data-filter="all" class="filter-pill px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer shrink-0 bg-chess-green text-white shadow-sm">All</button>
+            <button data-filter="rapid" class="filter-pill px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer shrink-0 bg-chess-card text-gray-400 hover:text-white border border-white/5">Rapid</button>
+            <button data-filter="blitz" class="filter-pill px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer shrink-0 bg-chess-card text-gray-400 hover:text-white border border-white/5">Blitz</button>
+            <button data-filter="bullet" class="filter-pill px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer shrink-0 bg-chess-card text-gray-400 hover:text-white border border-white/5">Bullet</button>
+            <button data-filter="daily" class="filter-pill px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer shrink-0 bg-chess-card text-gray-400 hover:text-white border border-white/5">Daily</button>
+        </div>
+
+        <!-- MAIN ANDROID-STYLE WIDGET CARD -->
+        <section class="relative bg-gradient-to-br from-[#20242b] to-[#14171c] border border-white/10 rounded-[28px] p-5 shadow-2xl overflow-hidden">
+            <!-- Subtle decorative glow -->
+            <div class="absolute -top-12 -right-12 w-36 h-36 bg-chess-green/10 rounded-full blur-2xl pointer-events-none"></div>
+
+            <!-- Widget Top Row: Total Games & Rating Change -->
+            <div class="flex items-start justify-between relative z-10">
+                <div>
+                    <p class="text-[11px] uppercase tracking-wider font-semibold text-chess-gray">Games Today</p>
+                    <div class="flex items-baseline gap-2 mt-0.5">
+                        <span id="totalGames" class="text-5xl font-extrabold tracking-tight text-white">0</span>
+                        <span id="activeFilterLabel" class="text-xs font-medium text-chess-gray">All modes</span>
+                    </div>
+                </div>
+
+                <!-- Net Rating Points Gained / Lost Badge -->
+                <div class="text-right">
+                    <p class="text-[11px] uppercase tracking-wider font-semibold text-chess-gray">Rating Delta</p>
+                    <div id="ratingDeltaBadge" class="mt-1 inline-flex items-center justify-end px-3 py-1 rounded-2xl bg-chess-cardLight/90 border border-white/5">
+                        <span id="ratingDeltaText" class="text-2xl font-extrabold tracking-tight text-gray-300">0</span>
+                    </div>
+                    <p id="ratingDeltaSub" class="text-[10px] text-chess-gray mt-1">Net points today</p>
+                </div>
+            </div>
+
+            <!-- Breakdown Breakdown Badges: Win / Loss / Draw -->
+            <div class="grid grid-cols-3 gap-2.5 mt-5 relative z-10">
+                <div class="bg-chess-green/10 border border-chess-green/25 rounded-2xl p-2.5 text-center">
+                    <p class="text-[11px] font-semibold text-chess-green uppercase tracking-wide">Wins</p>
+                    <p id="winCount" class="text-xl font-extrabold text-white mt-0.5">0</p>
+                </div>
+                <div class="bg-chess-red/10 border border-chess-red/25 rounded-2xl p-2.5 text-center">
+                    <p class="text-[11px] font-semibold text-chess-red uppercase tracking-wide">Losses</p>
+                    <p id="lossCount" class="text-xl font-extrabold text-white mt-0.5">0</p>
+                </div>
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-2.5 text-center">
+                    <p class="text-[11px] font-semibold text-gray-300 uppercase tracking-wide">Draws</p>
+                    <p id="drawCount" class="text-xl font-extrabold text-white mt-0.5">0</p>
+                </div>
+            </div>
+
+            <!-- Compact Horizontal Win / Loss / Draw Ratio Bar -->
+            <div class="mt-4 relative z-10">
+                <div class="w-full h-2.5 bg-chess-cardLight rounded-full overflow-hidden flex">
+                    <div id="winBar" class="h-full bg-chess-green transition-all duration-500" style="width: 0%"></div>
+                    <div id="drawBar" class="h-full bg-gray-400 transition-all duration-500" style="width: 0%"></div>
+                    <div id="lossBar" class="h-full bg-chess-red transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between text-[10px] font-medium text-chess-gray mt-1.5 px-0.5">
+                    <span id="winRateText">Win Rate: —</span>
+                    <span id="perModeDeltaText" class="text-right truncate max-w-[60%]"></span>
+                </div>
+            </div>
+
+            <!-- Current Live Ratings Strip -->
+            <div class="mt-5 pt-4 border-t border-white/5 grid grid-cols-3 gap-2 relative z-10">
+                <div class="flex flex-col items-center bg-black/25 rounded-xl py-2 px-1">
+                    <span class="text-[10px] font-semibold text-chess-green flex items-center gap-1">
+                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm1 10.41 3.3 3.29-1.42 1.42L11 13.24V6h2Z"/></svg>
+                        Rapid
+                    </span>
+                    <span id="ratingRapid" class="text-sm font-bold text-white mt-0.5">—</span>
+                </div>
+                <div class="flex flex-col items-center bg-black/25 rounded-xl py-2 px-1">
+                    <span class="text-[10px] font-semibold text-chess-gold flex items-center gap-1">
+                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z"/></svg>
+                        Blitz
+                    </span>
+                    <span id="ratingBlitz" class="text-sm font-bold text-white mt-0.5">—</span>
+                </div>
+                <div class="flex flex-col items-center bg-black/25 rounded-xl py-2 px-1">
+                    <span class="text-[10px] font-semibold text-amber-500 flex items-center gap-1">
+                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C9.5 6 7 9.5 7 13a5 5 0 0 0 10 0c0-3.5-2.5-7-5-11Z"/></svg>
+                        Bullet
+                    </span>
+                    <span id="ratingBullet" class="text-sm font-bold text-white mt-0.5">—</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Recent Games Today List -->
+        <section class="flex flex-col gap-2.5">
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-sm font-bold text-white">Today's Games</h2>
+                <span id="gamesCountPill" class="text-[11px] font-medium text-chess-gray bg-chess-card px-2 py-0.5 rounded-full border border-white/5">0 games</span>
+            </div>
+
+            <div id="gamesList" class="flex flex-col gap-2">
+                <!-- Populated dynamically via JS -->
+                <div class="bg-chess-card border border-white/5 rounded-2xl p-6 text-center">
+                    <p class="text-sm text-gray-400">Enter your Chess.com username and tap <strong class="text-white">Sync</strong> to load today's games.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Add to Home Screen / Widget Tip Banner -->
+        <footer class="mt-2 bg-chess-card/80 border border-white/10 rounded-2xl p-4 flex items-start gap-3">
+            <div class="w-8 h-8 rounded-xl bg-chess-gold/15 text-chess-gold flex items-center justify-center shrink-0 mt-0.5">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 0 0 6 3.75v16.5a2.25 2.25 0 0 0 2.25 2.25h7.5A2.25 2.25 0 0 0 18 20.25V3.75a2.25 2.25 0 0 0-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" />
+                </svg>
+            </div>
+            <div>
+                <h3 class="text-xs font-bold text-white">Pin as a Home Screen Widget</h3>
+                <p class="text-[11px] text-chess-gray mt-0.5 leading-relaxed">
+                    Open this page in Chrome on Android, tap the <strong class="text-gray-200">⋮ menu</strong> and select <strong class="text-gray-200">"Add to Home screen"</strong> for instant one-tap access to your daily chess stats.
+                </p>
+            </div>
+        </footer>
+
+    </div>
+
+    <!-- Application Logic -->
+    <script>
+        (function () {
+            'use strict';
+
+            // DOM Element References
+            const usernameInput = document.getElementById('usernameInput');
+            const syncBtn = document.getElementById('syncBtn');
+            const syncIcon = document.getElementById('syncIcon');
+            const messageBox = document.getElementById('messageBox');
+            const messageIcon = document.getElementById('messageIcon');
+            const messageText = document.getElementById('messageText');
+            const todayDateLabel = document.getElementById('todayDateLabel');
+            const liveDot = document.getElementById('liveDot');
+            const filterPills = document.querySelectorAll('.filter-pill');
+
+            const totalGamesEl = document.getElementById('totalGames');
+            const activeFilterLabelEl = document.getElementById('activeFilterLabel');
+            const ratingDeltaBadge = document.getElementById('ratingDeltaBadge');
+            const ratingDeltaText = document.getElementById('ratingDeltaText');
+            const ratingDeltaSub = document.getElementById('ratingDeltaSub');
+            const winCountEl = document.getElementById('winCount');
+            const lossCountEl = document.getElementById('lossCount');
+            const drawCountEl = document.getElementById('drawCount');
+            const winBar = document.getElementById('winBar');
+            const drawBar = document.getElementById('drawBar');
+            const lossBar = document.getElementById('lossBar');
+            const winRateText = document.getElementById('winRateText');
+            const perModeDeltaText = document.getElementById('perModeDeltaText');
+
+            const ratingRapidEl = document.getElementById('ratingRapid');
+            const ratingBlitzEl = document.getElementById('ratingBlitz');
+            const ratingBulletEl = document.getElementById('ratingBullet');
+
+            const gamesCountPill = document.getElementById('gamesCountPill');
+            const gamesListEl = document.getElementById('gamesList');
+
+            // Application State
+            let currentFilter = 'all';
+            let currentUsername = '';
+            let allMonthGames = [];
+            let prevMonthGames = [];
+            let playerStats = null;
+
+            const STORAGE_KEY = 'chesscom_daily_tracker_username';
+
+            // Helper: Format local date (IST or browser local timezone) as YYYY-MM-DD
+            function getLocalDateKey(dateObj) {
+                const y = dateObj.getFullYear();
+                const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+                const d = String(dateObj.getDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+            }
+
+            // Display today's formatted date in the header
+            function updateDateHeader() {
+                const now = new Date();
+                const options = { weekday: 'short', month: 'short', day: 'numeric' };
+                todayDateLabel.textContent = `${now.toLocaleDateString(undefined, options)} • Daily Widget`;
+            }
+
+            // Show inline message banner (never uses alert())
+            function showMessage(text, type = 'info') {
+                messageBox.classList.remove('hidden', 'bg-chess-red/10', 'border-chess-red/30', 'text-red-300',
+                    'bg-chess-gold/10', 'border-chess-gold/30', 'text-amber-200',
+                    'bg-chess-green/10', 'border-chess-green/30', 'text-green-300',
+                    'bg-white/5', 'border-white/10', 'text-gray-300');
+
+                if (type === 'error') {
+                    messageBox.classList.add('bg-chess-red/10', 'border-chess-red/30', 'text-red-300');
+                    messageIcon.textContent = '⚠️';
+                } else if (type === 'warning') {
+                    messageBox.classList.add('bg-chess-gold/10', 'border-chess-gold/30', 'text-amber-200');
+                    messageIcon.textContent = 'ℹ️';
+                } else if (type === 'success') {
+                    messageBox.classList.add('bg-chess-green/10', 'border-chess-green/30', 'text-green-300');
+                    messageIcon.textContent = '✅';
+                } else {
+                    messageBox.classList.add('bg-white/5', 'border-white/10', 'text-gray-300');
+                    messageIcon.textContent = '💡';
+                }
+                messageText.textContent = text;
+            }
+
+            function hideMessage() {
+                messageBox.classList.add('hidden');
+            }
+
+            // Toggle button loading state
+            function setLoading(isLoading) {
+                syncBtn.disabled = isLoading;
+                if (isLoading) {
+                    syncIcon.classList.add('spin');
+                    syncBtn.classList.add('opacity-75');
+                } else {
+                    syncIcon.classList.remove('spin');
+                    syncBtn.classList.remove('opacity-75');
+                }
+            }
+
+            // Classify Chess.com game result from the perspective of `username`
+            function getGameOutcome(game, usernameLower) {
+                const isWhite = game.white.username.toLowerCase() === usernameLower;
+                const playerSide = isWhite ? game.white : game.black;
+                const opponentSide = isWhite ? game.black : game.white;
+                const result = playerSide.result;
+
+                let status = 'draw';
+                if (result === 'win') {
+                    status = 'win';
+                } else if (['checkmated', 'timeout', 'resigned', 'lose', 'abandoned'].includes(result)) {
+                    status = 'loss';
+                } else {
+                    // stalemate, agreed, repetition, insufficient, 50move, timevsinsufficient
+                    status = 'draw';
+                }
+
+                // Human-readable reason
+                const reasonMap = {
+                    win: opponentSide.result === 'timeout' ? 'by timeout'
+                        : opponentSide.result === 'resigned' ? 'by resignation'
+                        : opponentSide.result === 'checkmated' ? 'by checkmate'
+                        : opponentSide.result === 'abandoned' ? 'abandoned'
+                        : 'won',
+                    checkmated: 'by checkmate',
+                    timeout: 'on time',
+                    resigned: 'resigned',
+                    abandoned: 'abandoned',
+                    agreed: 'agreement',
+                    repetition: 'repetition',
+                    stalemate: 'stalemate',
+                    insufficient: 'insufficient material',
+                    timevsinsufficient: 'timeout vs insufficient',
+                    '50move': '50-move rule',
+                    lose: 'lost'
+                };
+
+                return {
+                    status,
+                    reason: reasonMap[result] || result,
+                    playerRating: playerSide.rating,
+                    opponentName: opponentSide.username,
+                    opponentRating: opponentSide.rating,
+                    timeClass: game.time_class || 'daily',
+                    rated: Boolean(game.rated),
+                    endTime: game.end_time,
+                    url: game.url || '#'
+                };
+            }
+
+            // Fetch JSON from Chess.com API with error handling
+            async function fetchChessAPI(url, allow404 = false) {
+                const response = await fetch(url);
+                if (response.status === 404 && allow404) {
+                    return null;
+                }
+                if (response.status === 404) {
+                    throw new Error('Player not found. Please check your Chess.com username.');
+                }
+                if (response.status === 429) {
+                    throw new Error('Chess.com API rate limit reached. Please wait a few seconds and try again.');
+                }
+                if (!response.ok) {
+                    throw new Error(`Unable to fetch data (HTTP ${response.status}).`);
+                }
+                return response.json();
+            }
+
+            // Main data sync function
+            async function syncData() {
+                const rawName = usernameInput.value.trim();
+                if (!rawName) {
+                    showMessage('Please enter a valid Chess.com username first.', 'warning');
+                    usernameInput.focus();
+                    return;
+                }
+
+                currentUsername = rawName.toLowerCase();
+                localStorage.setItem(STORAGE_KEY, rawName);
+                hideMessage();
+                setLoading(true);
+
+                try {
+                    const now = new Date();
+                    const year = now.getFullYear();
+                    const month = String(now.getMonth() + 1).padStart(2, '0');
+
+                    // Previous month (used as baseline for rating before first game today, e.g., on the 1st of the month)
+                    const prevDate = new Date(year, now.getMonth() - 1, 1);
+                    const prevYear = prevDate.getFullYear();
+                    const prevMonth = String(prevDate.getMonth() + 1).padStart(2, '0');
+
+                    // Fetch current stats, current month games, and previous month games in parallel
+                    const [statsData, monthData, prevMonthData] = await Promise.all([
+                        fetchChessAPI(`https://api.chess.com/pub/player/${encodeURIComponent(currentUsername)}/stats`),
+                        fetchChessAPI(`https://api.chess.com/pub/player/${encodeURIComponent(currentUsername)}/games/${year}/${month}`),
+                        fetchChessAPI(`https://api.chess.com/pub/player/${encodeURIComponent(currentUsername)}/games/${prevYear}/${prevMonth}`, true)
+                    ]);
+
+                    playerStats = statsData;
+                    allMonthGames = (monthData && Array.isArray(monthData.games)) ? monthData.games : [];
+                    prevMonthGames = (prevMonthData && Array.isArray(prevMonthData.games)) ? prevMonthData.games : [];
+
+                    // Sort games chronologically by end_time ascending
+                    allMonthGames.sort((a, b) => a.end_time - b.end_time);
+                    prevMonthGames.sort((a, b) => a.end_time - b.end_time);
+
+                    liveDot.classList.remove('hidden');
+                    renderRatings();
+                    renderWidgetAndList();
+
+                } catch (err) {
+                    console.error('Sync error:', err);
+                    showMessage(err.message || 'Failed to sync with Chess.com API.', 'error');
+                    liveDot.classList.add('hidden');
+                } finally {
+                    setLoading(false);
+                }
+            }
+
+            // Render current live rating badges from /stats
+            function renderRatings() {
+                if (!playerStats) return;
+                ratingRapidEl.textContent = playerStats.chess_rapid?.last?.rating ?? '—';
+                ratingBlitzEl.textContent = playerStats.chess_blitz?.last?.rating ?? '—';
+                ratingBulletEl.textContent = playerStats.chess_bullet?.last?.rating ?? '—';
+            }
+
+            // Compute rating delta for a single time class today
+            function calculateDeltaForTimeClass(combinedGames, todayKey, timeClass) {
+                const ratedModeGames = combinedGames.filter(g => g.rated && (g.time_class || 'daily') === timeClass);
+                const todayGames = [];
+                let lastPriorRating = null;
+
+                for (const game of ratedModeGames) {
+                    const gameDateKey = getLocalDateKey(new Date(game.end_time * 1000));
+                    const isWhite = game.white.username.toLowerCase() === currentUsername;
+                    const ratingAfter = isWhite ? game.white.rating : game.black.rating;
+
+                    if (gameDateKey < todayKey) {
+                        lastPriorRating = ratingAfter;
+                    } else if (gameDateKey === todayKey) {
+                        todayGames.push({ end_time: game.end_time, ratingAfter });
+                    }
+                }
+
+                if (todayGames.length === 0) {
+                    return { delta: 0, hasGames: false, count: 0 };
+                }
+
+                const finalRatingToday = todayGames[todayGames.length - 1].ratingAfter;
+
+                // Compare final rating today against the last game prior to today (or first game today if no prior history)
+                if (lastPriorRating !== null) {
+                    return { delta: finalRatingToday - lastPriorRating, hasGames: true, count: todayGames.length };
+                } else {
+                    const firstRatingToday = todayGames[0].ratingAfter;
+                    return { delta: finalRatingToday - firstRatingToday, hasGames: true, count: todayGames.length };
+                }
+            }
+
+            // Format delta with explicit + / - sign
+            function formatDelta(val) {
+                if (val > 0) return `+${val}`;
+                if (val < 0) return `${val}`;
+                return '0';
+            }
+
+            // Render Main Widget Card & Recent Games List
+            function renderWidgetAndList() {
+                const todayKey = getLocalDateKey(new Date());
+                const combinedGames = [...prevMonthGames, ...allMonthGames];
+
+                // Filter today's games
+                const todayAllGames = allMonthGames
+                    .filter(g => getLocalDateKey(new Date(g.end_time * 1000)) === todayKey)
+                    .map(g => getGameOutcome(g, currentUsername));
+
+                const filteredGames = currentFilter === 'all'
+                    ? todayAllGames
+                    : todayAllGames.filter(g => g.timeClass === currentFilter);
+
+                // Count Wins / Losses / Draws
+                let wins = 0, losses = 0, draws = 0;
+                for (const g of filteredGames) {
+                    if (g.status === 'win') wins++;
+                    else if (g.status === 'loss') losses++;
+                    else draws++;
+                }
+
+                const total = filteredGames.length;
+                totalGamesEl.textContent = total;
+                winCountEl.textContent = wins;
+                lossCountEl.textContent = losses;
+                drawCountEl.textContent = draws;
+
+                activeFilterLabelEl.textContent = currentFilter === 'all'
+                    ? 'All modes'
+                    : currentFilter.charAt(0).toUpperCase() + currentFilter.slice(1);
+
+                // Ratio Bar widths
+                if (total > 0) {
+                    const wPct = (wins / total) * 100;
+                    const dPct = (draws / total) * 100;
+                    const lPct = (losses / total) * 100;
+                    winBar.style.width = `${wPct}%`;
+                    drawBar.style.width = `${dPct}%`;
+                    lossBar.style.width = `${lPct}%`;
+                    winRateText.textContent = `Win Rate: ${Math.round(wPct)}%`;
+                } else {
+                    winBar.style.width = '0%';
+                    drawBar.style.width = '0%';
+                    lossBar.style.width = '0%';
+                    winRateText.textContent = 'Win Rate: —';
+                }
+
+                // Calculate Rating Delta
+                let netDelta = 0;
+                const modeBreakdownParts = [];
+
+                if (currentFilter === 'all') {
+                    const modes = ['rapid', 'blitz', 'bullet', 'daily'];
+                    for (const m of modes) {
+                        const res = calculateDeltaForTimeClass(combinedGames, todayKey, m);
+                        if (res.hasGames) {
+                            netDelta += res.delta;
+                            const label = m.charAt(0).toUpperCase() + m.slice(1);
+                            modeBreakdownParts.push(`${label} ${formatDelta(res.delta)}`);
+                        }
+                    }
+                    perModeDeltaText.textContent = modeBreakdownParts.join(' • ');
+                    ratingDeltaSub.textContent = 'Net across rated modes';
+                } else {
+                    const res = calculateDeltaForTimeClass(combinedGames, todayKey, currentFilter);
+                    netDelta = res.delta;
+                    perModeDeltaText.textContent = res.hasGames ? `${res.count} rated` : 'No rated games';
+                    ratingDeltaSub.textContent = `${currentFilter.charAt(0).toUpperCase() + currentFilter.slice(1)} points today`;
+                }
+
+                // Style Rating Delta Badge
+                ratingDeltaText.textContent = formatDelta(netDelta);
+                ratingDeltaText.classList.remove('text-chess-green', 'text-chess-red', 'text-gray-300');
+                ratingDeltaBadge.classList.remove('bg-chess-green/15', 'border-chess-green/30', 'bg-chess-red/15', 'border-chess-red/30', 'bg-chess-cardLight/90', 'border-white/5');
+
+                if (netDelta > 0) {
+                    ratingDeltaText.classList.add('text-chess-green');
+                    ratingDeltaBadge.classList.add('bg-chess-green/15', 'border-chess-green/30');
+                } else if (netDelta < 0) {
+                    ratingDeltaText.classList.add('text-chess-red');
+                    ratingDeltaBadge.classList.add('bg-chess-red/15', 'border-chess-red/30');
+                } else {
+                    ratingDeltaText.classList.add('text-gray-300');
+                    ratingDeltaBadge.classList.add('bg-chess-cardLight/90', 'border-white/5');
+                }
+
+                // Update Recent Games List (newest first)
+                gamesCountPill.textContent = `${total} ${total === 1 ? 'game' : 'games'}`;
+                gamesListEl.innerHTML = '';
+
+                if (total === 0) {
+                    const emptyCard = document.createElement('div');
+                    emptyCard.className = 'bg-chess-card border border-white/5 rounded-2xl p-6 text-center';
+                    emptyCard.innerHTML = currentUsername
+                        ? `<p class="text-sm text-gray-300 font-medium">No ${currentFilter === 'all' ? '' : currentFilter + ' '}games played today yet.</p>
+                           <p class="text-xs text-chess-gray mt-1">Play a match on Chess.com and tap Sync!</p>`
+                        : `<p class="text-sm text-gray-400">Enter your Chess.com username and tap <strong class="text-white">Sync</strong>.</p>`;
+                    gamesListEl.appendChild(emptyCard);
+                    return;
+                }
+
+                const newestFirst = [...filteredGames].reverse();
+                for (const g of newestFirst) {
+                    const item = document.createElement('a');
+                    item.href = g.url;
+                    item.target = '_blank';
+                    item.rel = 'noopener noreferrer';
+                    item.className = 'bg-chess-card hover:bg-chess-cardLight border border-white/5 rounded-2xl p-3.5 flex items-center justify-between gap-3 transition-colors active:scale-[0.99]';
+
+                    const badgeStyles = {
+                        win: 'bg-chess-green/15 text-chess-green border-chess-green/30',
+                        loss: 'bg-chess-red/15 text-chess-red border-chess-red/30',
+                        draw: 'bg-white/10 text-gray-300 border-white/15'
+                    };
+                    const statusLabel = g.status === 'win' ? 'Win' : g.status === 'loss' ? 'Loss' : 'Draw';
+                    const timeStr = new Date(g.end_time * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    const modeCap = g.timeClass.charAt(0).toUpperCase() + g.timeClass.slice(1);
+
+                    item.innerHTML = `
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="px-2.5 py-1 rounded-xl text-[11px] font-bold border uppercase tracking-wide shrink-0 ${badgeStyles[g.status]}">
+                                ${statusLabel}
+                            </span>
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-white truncate">vs ${g.opponentName} <span class="text-xs font-normal text-chess-gray">(${g.opponentRating})</span></p>
+                                <p class="text-[11px] text-chess-gray truncate">${modeCap} • ${g.reason} • ${timeStr}</p>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <p class="text-sm font-bold text-white">${g.playerRating}</p>
+                            <p class="text-[10px] font-medium ${g.rated ? 'text-chess-gold' : 'text-chess-gray'}">${g.rated ? 'Rated' : 'Casual'}</p>
+                        </div>
+                    `;
+                    gamesListEl.appendChild(item);
+                }
+            }
+
+            // Event Listeners
+            syncBtn.addEventListener('click', syncData);
+            usernameInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    usernameInput.blur();
+                    syncData();
+                }
+            });
+
+            filterPills.forEach((pill) => {
+                pill.addEventListener('click', () => {
+                    currentFilter = pill.getAttribute('data-filter');
+                    filterPills.forEach((p) => {
+                        p.className = 'filter-pill px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer shrink-0 bg-chess-card text-gray-400 hover:text-white border border-white/5';
+                    });
+                    pill.className = 'filter-pill px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer shrink-0 bg-chess-green text-white shadow-sm';
+                    if (currentUsername) {
+                        renderWidgetAndList();
+                    } else {
+                        activeFilterLabelEl.textContent = currentFilter === 'all'
+                            ? 'All modes'
+                            : currentFilter.charAt(0).toUpperCase() + currentFilter.slice(1);
+                    }
+                });
+            });
+
+            // Initialize App
+            updateDateHeader();
+            const savedUser = localStorage.getItem(STORAGE_KEY);
+            if (savedUser) {
+                usernameInput.value = savedUser;
+                syncData();
+            }
+        })();
+    </script>
+</body>
+</html>
